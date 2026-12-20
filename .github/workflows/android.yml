@@ -25,27 +25,49 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
+          cmdline-tools-version: 12266719
           accept-android-sdk-licenses: true
-
-      - name: Install Android SDK
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract CX Project
+      - name: Extract CX Android Project
         run: |
+          mkdir -p buildsrc
           unzip -q DESANI_PRIME_CX_Android_Project.zip -d buildsrc
 
-      - name: Build APK
-        working-directory: buildsrc/DESANI_PRIME_CX_Android_Project
-        run: gradle assembleDebug
+      - name: Find Android Project
+        shell: bash
+        run: |
+          PROJECT_FILE=$(find buildsrc -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            | head -n 1)
 
-      - name: Upload APK
+          if [ -z "$PROJECT_FILE" ]; then
+            PROJECT_FILE=$(find buildsrc -type f \
+              \( -name build.gradle -o -name build.gradle.kts \) \
+              | head -n 1)
+          fi
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Android Gradle project not found in ZIP"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project found: $PROJECT_DIR"
+
+      - name: Build CX APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Upload CX APK
         uses: actions/upload-artifact@v4
         with:
           name: DESANI-PRIME-CX-APK
-          path: buildsrc/DESANI_PRIME_CX_Android_Project/app/build/outputs/apk/debug/app-debug.apk
+          path: buildsrc/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
